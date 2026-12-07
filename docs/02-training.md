@@ -285,3 +285,18 @@ ssh -L 7860:127.0.0.1:7860 root@<autodl-主机> -p <端口>
 - 视频解码报错：把 `--dataset.video_backend=torchcodec` 换成 `pyav`
 - 下载/网络报错：确认 `HF_ENDPOINT` / `HF_HUB_CACHE` 已生效，必要时 `HF_HUB_DISABLE_XET=1`
 - 更多见 [04-troubleshooting.md](04-troubleshooting.md)
+
+## 2.12 训练 loss 曲线
+
+50 条数据、30k 步的 flow-matching loss（每 50 步记录一次，蓝色实线为 1k 步滑动平均）：
+
+![30k 训练 loss](assets/loss_30k.png)
+
+log 尺度（更清楚地看后期收敛）：
+
+![30k 训练 loss（log）](assets/loss_30k_log.png)
+
+- 起始 loss：0.292
+- 训练结束：0.022
+- 最低：0.0196（第 28,450 步）
+- 数据来源：Trackio `pi05_tissue.db`；原始数值见 [`assets/loss_30k.csv`](assets/loss_30k.csv)
