@@ -82,10 +82,6 @@ Loss every 50 steps on the 30k-step run (raw plus a 1k-step moving average):
 
 ![Fine-tuning loss](docs/assets/loss_30k.png)
 
-Log scale:
-
-![Fine-tuning loss (log)](docs/assets/loss_30k_log.png)
-
 ## Remote inference
 
 ### Server (GPU)

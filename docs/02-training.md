@@ -292,10 +292,6 @@ ssh -L 7860:127.0.0.1:7860 root@<autodl-主机> -p <端口>
 
 ![30k 训练 loss](assets/loss_30k.png)
 
-log 尺度（更清楚地看后期收敛）：
-
-![30k 训练 loss（log）](assets/loss_30k_log.png)
-
 - 起始 loss：0.292
 - 训练结束：0.022
 - 最低：0.0196（第 28,450 步）
