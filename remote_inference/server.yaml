@@ -1,0 +1,85 @@
+# Remote inference server for a LeRobot pi0.5 checkpoint (SO-101).
+# Copy this file, set model.repo_or_path, then:
+#   LEROBOT_PY=/path/to/env/bin/python bash start_server.sh
+deployment: put_tissue
+
+model:
+  # Your fine-tuned checkpoint, e.g.
+  # /path/to/outputs/pi05_tissue/checkpoints/last/pretrained_model
+  repo_or_path: /path/to/your/checkpoint
+  revision: null
+  device: cuda
+
+# Plain action-chunk execution (recommended starting point).
+execution:
+  supported_modes: [chunk]
+  action_fps: 30.0
+  n_action_steps: 50       # 50 @30Hz -> 1.667s; 40 -> 1.333s
+  action_deadline_s: 5.0
+  idle_timeout_s: 10.0
+  warmup_calls: 2
+
+# Guided RTC alternative (inference-time, no retraining):
+# execution:
+#   supported_modes: [rtc_guided]
+#   action_fps: 30.0
+#   rtc:
+#     enabled: true
+#     mode: guided
+#     execution_horizon: 15
+#     max_guidance_weight: 10.0
+#   action_deadline_s: 5.0
+#   idle_timeout_s: 10.0
+#   warmup_calls: 2
+# Note: n_action_steps is not allowed in RTC mode (chunk-only option).
+
+language:
+  enabled: false
+  deadline_s: 60.0
+
+zenoh:
+  mode: peer
+  # The robot computer reaches this through an SSH local port forward,
+  # e.g. ssh -N -L 17447:127.0.0.1:7447 <gpu-host>
+  listen_endpoints: [tcp/127.0.0.1:7447]
+
+semantics: so101-degrees-gripper-percent-v1
+robot_type: so101_follower
+
+features:
+  - name: observation.state
+    shape: [6]
+    dtype: float32
+    names:
+      - shoulder_pan.pos
+      - shoulder_lift.pos
+      - elbow_flex.pos
+      - wrist_flex.pos
+      - wrist_roll.pos
+      - gripper.pos
+    semantics: so101-degrees-gripper-percent-v1
+
+  - name: observation.images.front
+    shape: [480, 640, 3]
+    dtype: uint8
+    kind: rgb
+    semantics: rgb-front-table-v1
+
+  - name: observation.images.wrist
+    shape: [480, 640, 3]
+    dtype: uint8
+    kind: rgb
+    semantics: rgb-wrist-v1
+
+action_feature:
+  name: action
+  shape: [6]
+  dtype: float32
+  names:
+    - shoulder_pan.pos
+    - shoulder_lift.pos
+    - elbow_flex.pos
+    - wrist_flex.pos
+    - wrist_roll.pos
+    - gripper.pos
+  semantics: so101-degrees-gripper-percent-v1

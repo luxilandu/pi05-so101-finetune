@@ -1,0 +1,33 @@
+# datasets / checkpoints / media
+datasets/
+outputs/
+checkpoints/
+*.safetensors
+*.pt
+*.pth
+*.bin
+*.parquet
+*.mp4
+*.avi
+*.mov
+
+# logs / tracking
+*.log
+wandb/
+trackio/
+runs/
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# huggingface caches
+.cache/
+hf_cache/
+
+# OS
+.DS_Store
+Thumbs.db
