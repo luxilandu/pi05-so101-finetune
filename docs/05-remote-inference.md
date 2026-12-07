@@ -188,7 +188,7 @@ lerobot-rollout \
 | `max_guidance_weight` | 10.0 |
 | 客户端 | `--inference.mode=rtc_guided` |
 
-视频为静音 H.264（122.8 s）。服务端 worker 约 0.45 s/次（普通 chunk 约 0.35 s），
+视频为 H.264 + AAC（122.8 s），背景音乐为《夏日香气》（轻音乐网）。服务端 worker 约 0.45 s/次（普通 chunk 约 0.35 s），
 本次运行未出现 starvation 或 `Invalid RTC delay` 报错。
 
 `server.yaml` 关键段：

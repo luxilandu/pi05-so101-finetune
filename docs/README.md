@@ -15,7 +15,7 @@
 | [05-remote-inference.md](05-remote-inference.md) | 远程推理：服务器跑 policy、电脑控制机械臂（SSH 隧道 + Zenoh） |
 | [06-command-log.md](06-command-log.md) | 服务器上实际执行过的命令日志（可复现） |
 
-实机演示：[25k checkpoint + guided RTC（静音视频）](assets/rtc_25k_eh15_gw10_chunk50.mp4)
+实机演示：[25k checkpoint + guided RTC（带背景音乐）](assets/rtc_25k_eh15_gw10_chunk50.mp4)
 
 ## 快速开始
 

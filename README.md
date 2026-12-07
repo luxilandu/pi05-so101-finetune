@@ -136,7 +136,7 @@ Important:
 
 [![RTC 25k real-robot demo](docs/assets/rtc_25k_poster.jpg)](docs/assets/rtc_25k_eh15_gw10_chunk50.mp4)
 
-Guided RTC on the real SO-101 with the **25,000-step** checkpoint (silent video, 122.8 s):
+Guided RTC on the real SO-101 with the **25,000-step** checkpoint (122.8 s, with light background music):
 
 | Setting | Value |
 |---|---|
@@ -146,6 +146,8 @@ Guided RTC on the real SO-101 with the **25,000-step** checkpoint (silent video,
 | `execution_horizon` | 15 |
 | `max_guidance_weight` | 10.0 |
 | Client | `--inference.mode=rtc_guided` |
+
+Background music: 夏日香气 (轻音乐网).
 
 The server worker took ~0.45 s per inference (vs ~0.35 s for plain chunking). The run
 completed without starvation or `Invalid RTC delay` errors.
