@@ -5,8 +5,8 @@ Fine-tuning and remote deployment of **π0.5 (pi05)** on a 6-DoF SO-101 arm, usi
 computer; the policy runs on a GPU server through LeRobot's remote inference
 (Zenoh over an SSH tunnel).
 
-This repository contains the **workflow, configs and scripts** — not the dataset,
-videos or model weights (see [What is not included](#what-is-not-included)).
+This repository contains the **workflow, configs, scripts and a short real-robot
+demo** — not the dataset or model weights (see [What is not included](#what-is-not-included)).
 
 ## Verified setup
 
@@ -132,6 +132,24 @@ Important:
 - **Trained RTC** requires training with `--policy.rtc_training_max_delay > 0`; the
   checkpoints in this project were not trained that way.
 
+### Real-robot RTC demo (25k checkpoint)
+
+[![RTC 25k real-robot demo](docs/assets/rtc_25k_poster.jpg)](docs/assets/rtc_25k_eh15_gw10_chunk50.mp4)
+
+Guided RTC on the real SO-101 with the **25,000-step** checkpoint (silent video, 122.8 s):
+
+| Setting | Value |
+|---|---|
+| Checkpoint | `checkpoints/025000/pretrained_model` |
+| RTC mode | `rtc_guided` (inference-time, no retraining) |
+| `chunk_size` | 50 |
+| `execution_horizon` | 15 |
+| `max_guidance_weight` | 10.0 |
+| Client | `--inference.mode=rtc_guided` |
+
+The server worker took ~0.45 s per inference (vs ~0.35 s for plain chunking). The run
+completed without starvation or `Invalid RTC delay` errors.
+
 ## Evaluation notes
 
 - The final checkpoint is the 30k-step model; 15k/20k/25k are also available.
@@ -155,7 +173,7 @@ Important:
 
 ## What is not included
 
-- `datasets/` — demonstration episodes and videos (record them with `lerobot-record`)
+- `datasets/` — demonstration episodes and their camera videos (record them with `lerobot-record`)
 - `outputs/` — fine-tuned checkpoints (~11 GB each)
 - `remote_inference/server.log` — runtime logs
 - Any Hugging Face access token

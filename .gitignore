@@ -10,6 +10,8 @@ checkpoints/
 *.mp4
 *.avi
 *.mov
+# keep the short real-robot demo used by the docs
+!docs/assets/rtc_25k_eh15_gw10_chunk50.mp4
 
 # logs / tracking
 *.log

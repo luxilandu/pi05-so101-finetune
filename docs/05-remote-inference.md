@@ -175,6 +175,36 @@ lerobot-rollout \
 客户端改用 `--inference.mode=rtc_guided`。`trained` 模式要求 checkpoint 用
 `--policy.rtc_training_max_delay` 训练过。
 
+#### 实机结果：25k + guided RTC（本次演示）
+
+[![RTC 实机演示](assets/rtc_25k_poster.jpg)](assets/rtc_25k_eh15_gw10_chunk50.mp4)
+
+| 配置 | 值 |
+|---|---|
+| checkpoint | `checkpoints/025000/pretrained_model` |
+| RTC 模式 | `rtc_guided`（推理时启用，无需重新训练） |
+| `chunk_size` | 50 |
+| `execution_horizon` | 15 |
+| `max_guidance_weight` | 10.0 |
+| 客户端 | `--inference.mode=rtc_guided` |
+
+视频为静音 H.264（122.8 s）。服务端 worker 约 0.45 s/次（普通 chunk 约 0.35 s），
+本次运行未出现 starvation 或 `Invalid RTC delay` 报错。
+
+`server.yaml` 关键段：
+
+```yaml
+execution:
+  supported_modes: [rtc_guided]
+  rtc:
+    enabled: true
+    mode: guided
+    execution_horizon: 15
+    max_guidance_weight: 10.0
+```
+
+> 使用 guided RTC 时不要再设 `execution.n_action_steps`；RTC 不是 chunk-only。
+
 ### MEM
 
 - 远程推理要求 MEM **关闭**；当前 `030000` checkpoint 符合（训练时未启用 MEM）
