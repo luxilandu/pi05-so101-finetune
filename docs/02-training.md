@@ -16,6 +16,7 @@
 | 划分 | `splits: train 0:50`，全部用于训练，无独立验证集 |
 
 数据集目录必须是包含 `meta/`、`data/`、`videos/` 的那一层（即 `put_tissue_into_bowl/` 本身）。
+采集流程（遥操作、标定、`lerobot-record` 命令与按键）见 [03-data-collection.md](03-data-collection.md)。
 
 ## 2.2 预训练权重
 

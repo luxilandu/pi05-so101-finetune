@@ -95,6 +95,14 @@ Gemma license on Hugging Face and log in (`huggingface_hub.login`) before traini
 See [`docs/01-environment.md`](docs/01-environment.md) for the full setup and the
 24 GB-specific pins.
 
+## Data collection
+
+The 50 expert demonstrations were collected by teleoperating an SO-101 leader arm with
+`lerobot-record` (direct joint-space mapping, 30 fps, 640×480 `front`/`wrist` cameras,
+LeRobot v3.0). See [`docs/03-data-collection.md`](docs/03-data-collection.md) for the full
+guide: ports, cameras, calibration paths, the recording command, episode controls and
+post-recording dataset checks.
+
 ## Training
 
 ```bash
@@ -193,7 +201,7 @@ Important:
 
 ## What is not included
 
-- `datasets/` — demonstration episodes and their camera videos (record them with `lerobot-record`)
+- `datasets/` — demonstration episodes and their camera videos (record them with `lerobot-record`; see [`docs/03-data-collection.md`](docs/03-data-collection.md))
 - `outputs/` — fine-tuned checkpoints (~11 GB each)
 - `remote_inference/server.log` — runtime logs
 - Any Hugging Face access token
@@ -210,6 +218,7 @@ hf download lerobot/pi05_base
 |---|---|
 | [docs/01-environment.md](docs/01-environment.md) | Environment, version pins, mirrors, tokenizer |
 | [docs/02-training.md](docs/02-training.md) | Dataset, 30k training, Trackio, checkpoints, loss |
+| [docs/03-data-collection.md](docs/03-data-collection.md) | Data collection: SO-101 teleoperation, calibration, `lerobot-record`, dataset checks |
 | [docs/04-troubleshooting.md](docs/04-troubleshooting.md) | System disk, gated tokenizer, torchcodec, OOM, Trackio |
 | [docs/05-remote-inference.md](docs/05-remote-inference.md) | Remote policy server + robot client, SSH tunnel |
 | [docs/07-qa.md](docs/07-qa.md) | Conversation Q&A summary (Chinese) |

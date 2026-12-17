@@ -10,6 +10,7 @@
 |---|---|
 | [01-environment.md](01-environment.md) | conda 环境、版本选型、镜像/缓存、HF token、验证清单 |
 | [02-training.md](02-training.md) | 50 条数据集、30k 步训练、Trackio 监控、checkpoint 与磁盘、loss 曲线 |
+| [03-data-collection.md](03-data-collection.md) | SO-101 遥操作采集：准备、标定、`lerobot-record` 命令、按键与数据检查 |
 | [04-troubleshooting.md](04-troubleshooting.md) | 已知坑与解决方案（系统盘、gated token、torchcodec、OOM、Trackio） |
 | [05-remote-inference.md](05-remote-inference.md) | 远程推理：服务器跑 policy、电脑控制机械臂（SSH 隧道 + Zenoh） |
 | [07-qa.md](07-qa.md) | 本次对话问题整理（Q&A 速查） |
@@ -32,7 +33,7 @@ TRACKIO_ENABLE=true TRACKIO_PROJECT=pi05_tissue TRACKIO_RUN_NAME=pi05_v07_tissue
 bash scripts/train_pi05_30k.sh
 ```
 
-训练说明见 [02-training.md](02-training.md)，远程推理见 [05-remote-inference.md](05-remote-inference.md)。
+数据采集见 [03-data-collection.md](03-data-collection.md)，训练说明见 [02-training.md](02-training.md)，远程推理见 [05-remote-inference.md](05-remote-inference.md)。
 
 ## 关键事实（实测）
 
