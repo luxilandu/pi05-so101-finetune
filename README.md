@@ -132,51 +132,212 @@ Loss every 50 steps on the 30k-step run (raw plus a 1k-step moving average):
 
 ## Remote inference
 
-### Server (GPU)
+The robot computer does **not** load the 14.5 GB model. It captures observations, sends
+them over Zenoh to a GPU server, receives an action chunk, and executes it on the SO-101.
+Zenoh traffic is tunnelled through SSH; the policy server listens only on
+`127.0.0.1:7447` and is never exposed publicly.
 
-```bash
-# edit remote_inference/server.yaml -> model.repo_or_path
-LEROBOT_PY=/path/to/env/bin/python bash remote_inference/start_server.sh
+```text
+GPU server (AutoDL, RTX 3090 24 GB)                   Robot computer (Windows / Linux)
+┌───────────────────────────────────────┐             ┌──────────────────────────────────────┐
+│ lerobot-policy-server                 │  SSH tunnel │ lerobot-rollout                      │
+│ checkpoint → 50-step action chunk     │◀───────────▶│ SO-101 follower + front/wrist cameras│
+│ Zenoh tcp/127.0.0.1:7447              │ 17447→7447  │ Zenoh tcp/127.0.0.1:17447            │
+│ ~9.7 GB GPU memory · one client       │             │ no model weights · /start, /stop     │
+└───────────────────────────────────────┘             └──────────────────────────────────────┘
 ```
 
-The server listens on `127.0.0.1:7447` and prints
-`Policy server ready: deployment=put_tissue ...; awaiting one client`.
+| | Server (GPU) | Client (robot computer) |
+|---|---|---|
+| Software | `lerobot[pi,dataset,training]==0.7.0` + `eclipse-zenoh` + `msgpack` | `lerobot[dataset,remote,feetech]==0.7.0` (CPU-only torch is enough) |
+| Hardware | NVIDIA GPU (tested: RTX 3090 24 GB) | SO-101 follower + 2 USB cameras |
+| Model weights | Loaded and warmed up | Not loaded |
+| Command | `lerobot-policy-server` via `serve_pi05.py` | `lerobot-rollout --inference.type=remote` |
 
-### Client (robot computer)
+### 1. Server (GPU)
 
-Keep an SSH local port forward open:
+Edit [`remote_inference/server.yaml`](remote_inference/server.yaml):
+
+- `deployment: put_tissue`
+- `model.repo_or_path`: path to the checkpoint's `pretrained_model/` directory
+  (the template contains a placeholder; the 25k RTC demo uses
+  `checkpoints/025000/pretrained_model`)
+- `execution.supported_modes: [chunk]`, `action_fps: 30.0`, `n_action_steps: 50` (or 40)
+- `zenoh.listen_endpoints: [tcp/127.0.0.1:7447]`
+- `semantics: so101-degrees-gripper-percent-v1`
+
+Start the server (model load + 2 warm-up calls take about 2.5 minutes):
+
+```bash
+LEROBOT_PY=/path/to/env/bin/python \
+  bash remote_inference/start_server.sh 2>&1 | tee -a remote_inference/server.log
+```
+
+Run it in the background with tmux:
+
+```bash
+tmux kill-session -t pi05_server 2>/dev/null || true
+tmux new-session -d -s pi05_server \
+  "LEROBOT_PY=/path/to/env/bin/python bash remote_inference/start_server.sh 2>&1 | tee -a remote_inference/server.log"
+```
+
+Expected ready log:
+
+```text
+Deployment warmed: name=put_tissue instance=... modes=chunk action_rate=30.0 Hz
+  horizon=1.667s language=False; waiting for transport readiness
+Policy server ready: deployment=put_tissue instance=...; awaiting one client
+```
+
+Notes:
+
+- [`remote_inference/serve_pi05.py`](remote_inference/serve_pi05.py) is a thin wrapper around
+  the stock server. The policy was trained with `--policy.empty_cameras=1`, so its config
+  contains a synthetic `observation.images.empty_camera_0`; the wrapper hides that entry only
+  during the startup feature check. The policy still pads the masked third camera internally
+  at inference, exactly as during training.
+- The server is **single-client**: after the client disconnects, the slot is released after
+  `idle_timeout_s=10`. Switching checkpoints requires restarting the server (~2.5 min);
+  stop it with `tmux kill-session -t pi05_server`.
+- Check the port: `python3 -c "import socket; socket.create_connection(('127.0.0.1',7447),2); print('7447 open')"`.
+- `ModelConfig` in LeRobot 0.7.0 has no `trust_remote_code` field (remove it if present).
+
+### 2. Client (robot computer)
+
+Install (Python 3.12):
+
+```bash
+# optional: avoid pulling CUDA torch on a laptop without an NVIDIA GPU
+pip install torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cpu
+pip install "lerobot[dataset,remote,feetech]==0.7.0"
+```
+
+- `dataset`: required by `lerobot-rollout` common modules
+- `remote`: eclipse-zenoh + msgpack
+- `feetech`: SO-101 servo serial driver
+
+Keep the SSH tunnel open in a separate terminal (local port can be any free port; this
+project used 17447):
 
 ```bash
 ssh -N -L 17447:127.0.0.1:7447 root@<gpu-host> -p <ssh-port>
 ```
 
-Then run the Windows template (edit COM port, camera indices, endpoint):
+Verify the forward: `nc -vz 127.0.0.1 17447` (or the Python socket check above with 17447).
 
-```bat
-scripts\rollout_remote_windows.cmd
+Run rollout (replace the COM port, camera indices and calibration as needed):
+
+```bash
+lerobot-rollout \
+  --inference.type=remote \
+  --inference.endpoint=tcp/127.0.0.1:17447 \
+  --inference.deployment=put_tissue \
+  --inference.mode=chunk \
+  --inference.chunk_merge=aligned \
+  --inference.semantics=so101-degrees-gripper-percent-v1 \
+  --robot.type=so101_follower \
+  --robot.port=COM4 \
+  --robot.id=my_so101_follower \
+  --robot.use_degrees=true \
+  --robot.cameras="{ front: {type: opencv, index_or_path: 1, width: 640, height: 480, fps: 30}, wrist: {type: opencv, index_or_path: 2, width: 640, height: 480, fps: 30}}" \
+  --fps=30 \
+  --task="put the tissue into the bowl" \
+  --interactive=true
 ```
 
-Important:
+The Windows template is [`scripts/rollout_remote_windows.cmd`](scripts/rollout_remote_windows.cmd).
+After the connection is admitted, type `/start` to begin and `/stop` to stop.
 
-- Camera keys must be exactly `front` and `wrist`
-- `--fps=30` must match the server's `action_fps`
-- `--task` must match the training task text
-- Do **not** pass `--policy.path` / `--policy.type` on the client
-- Keep the SSH tunnel open; the server is single-client
+Checklist:
 
-### Chunk vs RTC
+- Camera keys must be exactly `front` and `wrist` (640×480 @ 30 fps).
+- `--fps=30` must equal the server's `action_fps: 30.0`.
+- `--task` must match the training task text exactly.
+- `--inference.semantics` must equal the server's `semantics`.
+- Do **not** pass `--policy.path` / `--policy.type` / `--policy.device` on the remote client.
+- Calibration must match the data-collection calibration (and the robot id). LeRobot 0.7.0
+  reads `...\calibration\robots\so_follower\<id>.json`; files under the older
+  `so101_follower` directory must be copied or passed with `--robot.calibration_dir`.
+- Keep the SSH tunnel open; the server accepts one client at a time.
 
-- **Chunk** (default in `server.yaml`): `supported_modes: [chunk]`, `n_action_steps=50`
-  (horizon 1.667 s). 40 steps (1.333 s) also ran stably; 20 steps starved on a
-  ~0.6 s round trip.
-- **Guided RTC** (inference-time, no retraining): set `supported_modes: [rtc_guided]`
-  and the `rtc` block in `server.yaml`, remove `n_action_steps` (RTC is not
-  chunk-only), and run the client with `--inference.mode=rtc_guided` (no
-  `chunk_merge=aligned`). Measured server worker ~0.45 s vs ~0.35 s for plain chunk.
-  The demo above was recorded with the 25k checkpoint using `execution_horizon=15` and
-  `max_guidance_weight=10.0`.
+### 3. Wire contract
+
+| Field | Shape | Notes |
+|---|---|---|
+| `observation.state` | (6,) float32 | degrees + gripper %, order: `shoulder_pan, shoulder_lift, elbow_flex, wrist_flex, wrist_roll, gripper` |
+| `observation.images.front` | (480, 640, 3) uint8 | RGB, 30 fps |
+| `observation.images.wrist` | (480, 640, 3) uint8 | RGB, 30 fps |
+| `action` | (6,) float32 | absolute joint targets, same order and units as state |
+
+- `semantics: so101-degrees-gripper-percent-v1` declares the joint order and units.
+- The dataset and wire format stay at 480×640; the server resizes/pads to 224×224 and pads
+  the third camera slot internally, matching training.
+
+### 4. Chunk vs guided RTC
+
+**Chunk** (default in `server.yaml`): `supported_modes: [chunk]`, `n_action_steps=50`.
+
+| `n_action_steps` | Horizon @ 30 Hz | Observed |
+|---:|---:|---|
+| 50 | 1.667 s | stable |
+| 40 | 1.333 s | stable (two sessions, 0 errors / 0 starvation) |
+| 20 | 0.667 s | starved (`Active motion buffer exhausted`) |
+
+If 40 steps ever starves, go back to 50 and/or raise the client
+`--inference.refill_seconds` from 0.5 to 0.8. If the server does not support the aligned
+chunk contract, use `--inference.chunk_merge=append`.
+
+**Guided RTC** (inference-time, no retraining): set `supported_modes: [rtc_guided]` and the
+`rtc` block in `server.yaml` (remove `n_action_steps` — RTC is not chunk-only), and run the
+client with `--inference.mode=rtc_guided` and `--inference.chunk_merge=append`:
+
+```yaml
+execution:
+  supported_modes: [rtc_guided]
+  action_fps: 30.0
+  rtc:
+    enabled: true
+    mode: guided
+    execution_horizon: 15
+    max_guidance_weight: 10.0
+```
+
+The demo at the top was recorded with the 25k checkpoint in this mode
+(`execution_horizon=15`, `max_guidance_weight=10.0`, `chunk_size=50`, 122.8 s, no
+starvation or `Invalid RTC delay` errors). The server worker took ~0.45 s per inference vs
+~0.35 s for plain chunking.
+
+- **RTC latency tip:** if the round trip is too slow, enable JPEG image encoding on the
+  client with `--inference.encoding=jpeg --inference.jpeg_quality=85`. Without it, the
+  measured turnaround was ~2.0 s (delay 62 > chunk 50), which triggers
+  `ProtocolError: Invalid RTC delay`.
 - **Trained RTC** requires training with `--policy.rtc_training_max_delay > 0`; the
-  checkpoints in this project were not trained that way.
+  checkpoints here were not trained that way, so only guided RTC is available.
+- **MEM** checkpoints cannot be served remotely; all checkpoints here have MEM disabled.
+
+### 5. Safety and troubleshooting
+
+- π0.5 remote inference is a **candidate** in LeRobot's support table (no hardware acceptance
+  upstream) — validate on your robot first, clear the workspace, keep the e-stop ready, and
+  use `--interactive=true` to check the camera view before `/start`.
+- SSH tunnel drops or high latency can cause timeouts / action starvation; the client has an
+  `action_starvation_grace_s` guard.
+- Common errors:
+
+| Symptom | Fix |
+|---|---|
+| `Connection refused` / cannot reach port | Start the SSH tunnel and check `nc -vz 127.0.0.1 <local-port>` |
+| `ImportError: 'datasets' is required` | `pip install "lerobot[dataset,remote,feetech]==0.7.0"` |
+| `AdmissionDeniedError` | Another client is connected; wait `idle_timeout_s=10` or close it |
+| `Observation feature names/order differ` | Camera keys must be `front` / `wrist` and match `server.yaml` |
+| `Policy action interval differs` | Client `--fps=30`, matching `action_fps: 30.0` |
+| `Semantic convention differs` | Both sides must use `so101-degrees-gripper-percent-v1` |
+| `Invalid RTC delay` | Enable `--inference.encoding=jpeg --inference.jpeg_quality=85` |
+| Action starvation | Increase `n_action_steps` (40 → 50) or `--inference.refill_seconds` |
+| Prompted to recalibrate / shifted joints | Copy calibration JSON to `robots/so_follower/<id>.json` or set `--robot.calibration_dir` |
+
+Full details, architecture notes and the server/client walkthrough:
+[`docs/05-remote-inference.md`](docs/05-remote-inference.md).
 
 ## Evaluation notes
 

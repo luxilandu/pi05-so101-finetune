@@ -30,9 +30,9 @@ pip install "eclipse-zenoh>=1.9.0,<1.11.0" "msgpack>=1.1.0,<2.0.0"
 
 | 文件 | 作用 |
 |---|---|
-| `/root/autodl-tmp/pi05/remote_inference/server.yaml` | 部署名、checkpoint、特征契约、Zenoh 监听 |
-| `/root/autodl-tmp/pi05/remote_inference/serve_pi05.py` | 启动器；处理 π0.5 的内部空相机 |
-| `/root/autodl-tmp/pi05/remote_inference/start_server.sh` | 设置环境变量并启动 server（供 tmux 使用） |
+| `remote_inference/server.yaml`（本机 `/root/autodl-tmp/pi05/remote_inference/server.yaml`） | 部署名、checkpoint、特征契约、Zenoh 监听 |
+| `remote_inference/serve_pi05.py` | 启动器；处理 π0.5 的内部空相机 |
+| `remote_inference/start_server.sh` | 设置环境变量并启动 server（供 tmux 使用；支持 `LEROBOT_PY`、`SERVER_YAML`） |
 
 关键配置（`server.yaml`）：
 
@@ -69,6 +69,9 @@ tmux kill-session -t pi05_server 2>/dev/null || true
 tmux new-session -d -s pi05_server \
   "bash /root/autodl-tmp/pi05/remote_inference/start_server.sh 2>&1 | tee -a /root/autodl-tmp/pi05/remote_inference/server.log"
 ```
+
+切换 checkpoint：修改 `server.yaml` 的 `model.repo_or_path`，再按上面的后台命令重启（每次加载约 2.5 分钟）。
+停止服务：`tmux kill-session -t pi05_server`（或在该 tmux 会话内 Ctrl+C）。
 
 运行状态：测试结束后 server 已停止；需要时按上面的 tmux 命令重启，日志写到
 `/root/autodl-tmp/pi05/remote_inference/server.log`。
@@ -140,6 +143,7 @@ lerobot-rollout \
   --inference.semantics=so101-degrees-gripper-percent-v1 \
   --robot.type=so101_follower \
   --robot.port=/dev/ttyACM0 \
+  --robot.id=my_so101_follower \
   --robot.use_degrees=true \
   --robot.cameras="{ front: {type: opencv, index_or_path: 0, width: 640, height: 480, fps: 30}, wrist: {type: opencv, index_or_path: 2, width: 640, height: 480, fps: 30}}" \
   --fps=30 \
@@ -151,6 +155,8 @@ lerobot-rollout \
 - 不要传 `--policy.path`、`--policy.type`、`--policy.device` 等本地模型参数
 - `--fps=30` 必须与服务器的 `action_fps=30.0` 一致
 - 相机名必须是 `front` / `wrist`，与训练数据的 `observation.images.*` 一致
+- 标定：0.7.0 读取 `...\calibration\robots\so_follower\<robot.id>.json`；旧目录 `so101_follower` 下的 JSON 复制过去，或用 `--robot.calibration_dir` 指定（必须与采集时标定一致）
+- RTC 或往返延迟高时，在客户端加 `--inference.encoding=jpeg --inference.jpeg_quality=85` 降低图像传输量
 
 ## 5.4 模式
 
@@ -158,25 +164,35 @@ lerobot-rollout \
 
 - 客户端 `--inference.mode=chunk`
 - `--inference.chunk_merge=aligned`（默认）会丢弃已执行过的步；若服务端不支持对齐契约，改用 `--inference.chunk_merge=append`
-- 已执行 horizon 由 `execution.n_action_steps` 决定：`server.yaml` 模板默认 50 → 1.667 秒；
-  20 步（0.667s）会 starvation（turnaround max 0.625s，refill 0.658s）；**40 步（1.333s）
-  在 2026-12-03 实测稳定**（两次会话、0 错误/0 starvation）。
-  若 40 出现 starvation，回 50 并配合客户端 `--inference.refill_seconds=0.8`
+- 已执行 horizon 由 `execution.n_action_steps` 决定（30 Hz）：
+
+| `n_action_steps` | horizon | 实测结果 |
+|---:|---:|---|
+| 50 | 1.667 s | 稳定（`server.yaml` 模板默认） |
+| 40 | 1.333 s | 稳定（2026-12-03 两次会话、0 错误 / 0 starvation） |
+| 20 | 0.667 s | starvation（turnaround max 0.625s，refill 0.658s） |
+
+- 若 40 出现 starvation，回 50 并配合客户端 `--inference.refill_seconds=0.8`
 - `--inference.refill_seconds=0.5` 默认，网络延迟高时可调大
 
 ### RTC（可选，需要重启服务端）
 
-π0.5 支持 guided RTC。服务端启动参数改为：
+π0.5 支持 guided RTC（推理时启用，无需重新训练）。修改 `server.yaml` 的 `execution` 段并重启服务端：
 
-```bash
---execution.supported_modes='[rtc_guided]' \
---execution.rtc.enabled=true \
---execution.rtc.mode=guided \
---execution.rtc.execution_horizon=15
+```yaml
+execution:
+  supported_modes: [rtc_guided]
+  action_fps: 30.0
+  rtc:
+    enabled: true
+    mode: guided
+    execution_horizon: 15
+    max_guidance_weight: 10.0
 ```
 
-客户端改用 `--inference.mode=rtc_guided`。`trained` 模式要求 checkpoint 用
-`--policy.rtc_training_max_delay` 训练过。
+客户端改用 `--inference.mode=rtc_guided --inference.chunk_merge=append`，并建议加
+`--inference.encoding=jpeg --inference.jpeg_quality=85` 降低 RTC 往返延迟。
+`trained` 模式要求 checkpoint 用 `--policy.rtc_training_max_delay` 训练过。
 
 #### 实机结果：25k + guided RTC（本次演示）
 
@@ -194,19 +210,10 @@ lerobot-rollout \
 视频为 H.264 + AAC（122.8 s），背景音乐为《夏日香气》（轻音乐网）。服务端 worker 约 0.45 s/次（普通 chunk 约 0.35 s），
 本次运行未出现 starvation 或 `Invalid RTC delay` 报错。
 
-`server.yaml` 关键段：
-
-```yaml
-execution:
-  supported_modes: [rtc_guided]
-  rtc:
-    enabled: true
-    mode: guided
-    execution_horizon: 15
-    max_guidance_weight: 10.0
-```
+对应 `server.yaml` 片段即上面 5.4 中的 `execution` 段。
 
 > 使用 guided RTC 时不要再设 `execution.n_action_steps`；RTC 不是 chunk-only。
+> 若出现 `ProtocolError: Invalid RTC delay`，开启客户端 JPEG 编码（见 5.3）；20 步 chunk 也会导致 starvation，RTC 场景不要使用过小的执行 horizon。
 
 ### MEM
 
@@ -226,10 +233,25 @@ execution:
 | 现象 | 处理 |
 |---|---|
 | `Connection refused` / 连不上 7447 | SSH 隧道没起；检查 `ssh -N -L ...` 和 `nc -vz 127.0.0.1 7447` |
+| `ImportError: 'datasets' is required` | 客户端安装 `lerobot[dataset,remote,feetech]==0.7.0` |
 | `Observation feature names/order differ` | 相机名必须 front/wrist，且数量与 server.yaml 一致 |
 | `Policy action interval differs` | 客户端 `--fps` 改成 30 |
 | `Semantic convention differs` | 两边都必须是 `so101-degrees-gripper-percent-v1` |
 | `AdmissionDeniedError` | 已有客户端占用；等 `idle_timeout_s=10` 或关掉旧客户端 |
+| `ProtocolError: Invalid RTC delay` | 开 `--inference.encoding=jpeg --inference.jpeg_quality=85`；或增大 chunk（50） |
+| `Active motion buffer exhausted` / starvation | 增大 `n_action_steps`（20 → 40/50）或 `--inference.refill_seconds=0.8` |
+| 提示重新标定 / 动作关节偏移 | 复制标定 JSON 到 `robots/so_follower/<id>.json`，或 `--robot.calibration_dir` |
 | `aligned` 不被支持 | 改用 `--inference.chunk_merge=append` |
 | 服务端启动报 `trust_remote_code` 无效 | 0.7.0 不支持该字段，删除 |
 | 启动后一直没 ready | 正常需约 2.5 分钟；看日志是否停在加载权重 |
+
+## 5.7 部署检查清单
+
+- [ ] 服务端已加载目标 checkpoint（就绪日志的 `modes` / `horizon` 正确）
+- [ ] 服务端端口 7447 已监听；SSH 本地转发（如 17447）已建立并 `nc` 验证通过
+- [ ] 客户端相机名为 `front` / `wrist`，画面正常，`--fps=30`
+- [ ] 客户端 `--task`、`--inference.semantics`、`--inference.endpoint` 与服务端一致
+- [ ] 客户端标定与采集时一致（`so_follower/<robot.id>.json`），没有提示重新标定
+- [ ] 首次运行使用 `--interactive=true`，清空工作空间并保持急停可用
+- [ ] RTC 模式已设置 `supported_modes: [rtc_guided]`、`rtc.mode: guided`，并开启 JPEG 编码
+- [ ] 测试结束后停止服务端（`tmux kill-session -t pi05_server`），释放 GPU
