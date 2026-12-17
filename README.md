@@ -1,4 +1,18 @@
-# π0.5 + LeRobot 0.7 · SO-101 "put the tissue into the bowl"
+![π0.5 + LeRobot 0.7 · SO-101 banner](docs/assets/banner.png)
+
+<p align="center">
+  <img alt="LeRobot 0.7.0" src="docs/assets/badges/lerobot.svg">
+  <img alt="Python 3.12" src="docs/assets/badges/python.svg">
+  <img alt="PyTorch 2.7.1 + cu126" src="docs/assets/badges/pytorch.svg">
+  <img alt="Robot: SO-101" src="docs/assets/badges/robot.svg">
+  <img alt="GPU: RTX 3090 24GB" src="docs/assets/badges/gpu.svg">
+  <img alt="Task: put the tissue into the bowl" src="docs/assets/badges/task.svg">
+</p>
+
+<p align="center">
+  <b>Fine-tuning and remote deployment of π0.5 (pi05) on a 6-DoF SO-101 arm</b><br>
+  <sub>50 demonstrations · 30k steps · Zenoh remote inference over SSH · guided RTC</sub>
+</p>
 
 Fine-tuning and remote deployment of **π0.5 (pi05)** on a 6-DoF SO-101 arm, using
 [LeRobot 0.7.0](https://github.com/huggingface/lerobot). The robot runs on a local
@@ -7,6 +21,30 @@ computer; the policy runs on a GPU server through LeRobot's remote inference
 
 This repository contains the **workflow, configs, scripts and a short real-robot
 demo** — not the dataset or model weights (see [What is not included](#what-is-not-included)).
+
+## Demo
+
+[![Task stages: approach, grasp, lift, place in bowl](docs/assets/task_stages.jpg)](docs/assets/rtc_25k_eh15_gw10_chunk50.mp4)
+
+<p align="center">
+  <sub>Real-robot run with the 25,000-step checkpoint and guided RTC — click the image to watch the full video (122.8 s, with light background music).</sub>
+</p>
+
+<p align="center">
+  <img src="docs/assets/task_preview.gif" alt="Animated preview: approach, grasp, lift, place in bowl" width="300">
+</p>
+
+| Setting | Value |
+|---|---|
+| Checkpoint | `checkpoints/025000/pretrained_model` |
+| RTC mode | `rtc_guided` (inference-time, no retraining) |
+| `chunk_size` | 50 |
+| `execution_horizon` | 15 |
+| `max_guidance_weight` | 10.0 |
+| Client | `--inference.mode=rtc_guided` |
+
+The server worker took ~0.45 s per inference (vs ~0.35 s for plain chunking). The run
+completed without starvation or `Invalid RTC delay` errors. Background music: 夏日香气 (轻音乐网).
 
 ## Verified setup
 
@@ -28,7 +66,8 @@ demo** — not the dataset or model weights (see [What is not included](#what-is
 ```text
 .
 ├── README.md
-├── docs/                    # full workflow write-up (environment, training, inference, troubleshooting)
+├── docs/                    # workflow write-up: environment, training, troubleshooting, remote inference, Q&A
+│   └── assets/              # banner, task images, RTC demo video, loss curve
 ├── remote_inference/
 │   ├── server.yaml          # policy-server config template (checkpoint, features, chunk/RTC)
 │   ├── serve_pi05.py        # launcher; handles pi05's internal empty camera
@@ -63,12 +102,13 @@ conda activate lerobot_pi05_v07
 DATASET_ROOT=/path/to/put_tissue_into_bowl \
 OUTPUT_DIR=/path/to/outputs/pi05_tissue \
 STEPS=30000 BATCH_SIZE=4 \
+TRACKIO_ENABLE=true TRACKIO_PROJECT=pi05_tissue TRACKIO_RUN_NAME=pi05_tissue_run \
 bash scripts/train_pi05_30k.sh
 ```
 
 Key choices for a 24 GB GPU:
 
-- `--policy.train_expert_only=true` — freeze the ~3 B VLM, train the action expert
+- `--policy.train_expert_only=true` — freeze the ~3.4 B VLM, train the action expert
 - `--policy.gradient_checkpointing=true`
 - `--policy.dtype=bfloat16`
 - `--policy.empty_cameras=1` — the checkpoint expects 3 camera slots; the dataset has 2
@@ -125,28 +165,10 @@ Important:
   and the `rtc` block in `server.yaml`, remove `n_action_steps` (RTC is not
   chunk-only), and run the client with `--inference.mode=rtc_guided` (no
   `chunk_merge=aligned`). Measured server worker ~0.45 s vs ~0.35 s for plain chunk.
+  The demo above was recorded with the 25k checkpoint using `execution_horizon=15` and
+  `max_guidance_weight=10.0`.
 - **Trained RTC** requires training with `--policy.rtc_training_max_delay > 0`; the
   checkpoints in this project were not trained that way.
-
-### Real-robot RTC demo (25k checkpoint)
-
-[![RTC 25k real-robot demo](docs/assets/rtc_25k_poster.jpg)](docs/assets/rtc_25k_eh15_gw10_chunk50.mp4)
-
-Guided RTC on the real SO-101 with the **25,000-step** checkpoint (122.8 s, with light background music):
-
-| Setting | Value |
-|---|---|
-| Checkpoint | `checkpoints/025000/pretrained_model` |
-| RTC mode | `rtc_guided` (inference-time, no retraining) |
-| `chunk_size` | 50 |
-| `execution_horizon` | 15 |
-| `max_guidance_weight` | 10.0 |
-| Client | `--inference.mode=rtc_guided` |
-
-Background music: 夏日香气 (轻音乐网).
-
-The server worker took ~0.45 s per inference (vs ~0.35 s for plain chunking). The run
-completed without starvation or `Invalid RTC delay` errors.
 
 ## Evaluation notes
 

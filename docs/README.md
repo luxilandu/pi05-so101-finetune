@@ -14,7 +14,9 @@
 | [05-remote-inference.md](05-remote-inference.md) | 远程推理：服务器跑 policy、电脑控制机械臂（SSH 隧道 + Zenoh） |
 | [07-qa.md](07-qa.md) | 本次对话问题整理（Q&A 速查） |
 
-实机演示：[25k checkpoint + guided RTC（带背景音乐）](assets/rtc_25k_eh15_gw10_chunk50.mp4)
+[![任务阶段：接近 → 抓取 → 抬起 → 放入碗中](assets/task_stages.jpg)](assets/rtc_25k_eh15_gw10_chunk50.mp4)
+
+实机演示视频（25k checkpoint + guided RTC，带背景音乐）：[rtc_25k_eh15_gw10_chunk50.mp4](assets/rtc_25k_eh15_gw10_chunk50.mp4)
 
 ## 快速开始
 
