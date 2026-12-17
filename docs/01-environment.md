@@ -173,10 +173,5 @@ trackio --version
 
 ## 1.7 与旧环境的关系
 
-| 环境 | 版本 | 用途 |
-|---|---|---|
-| `lerobot_pi05` | 0.4.4 / Python 3.10 | 旧路线：需本地 patch checkpoint，无 RTC 训练/MEM |
-| `lerobot_pi05_v07` | **0.7.0 / Python 3.12** | **推荐**：原版 checkpoint、RTC、MEM |
-
-两套环境共享 `/root/autodl-tmp/hf_cache/hub` 里的模型权重与分词器，但 **Python 包各自独立**。
-checkpoint 格式不通用：0.7 训练出的模型请用 0.7 环境推理。
+旧的 0.4.4 环境（`lerobot_pi05`，Python 3.10）已不再使用；本仓库所有流程均基于 0.7.0 环境
+`lerobot_pi05_v07`。两套环境的 Python 包与 checkpoint 格式不通用，0.7 训练出的模型请用 0.7 环境推理。

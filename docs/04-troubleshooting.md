@@ -59,7 +59,7 @@ hf-mirror 支持带 token 下载 gated 仓库；镜像站本身不提供登录�
 
 ## 4.3 torchcodec 解码报错
 
-**现象（旧环境 0.2.1）**：
+**现象（torchcodec 0.2.1）**：
 
 ```
 TypeError: Unknown source type: <class 'fsspec.implementations.local.LocalFileOpener'>
@@ -79,32 +79,7 @@ TypeError: Unknown source type: <class 'fsspec.implementations.local.LocalFileOp
 - 临时绕过：`--dataset.video_backend=pyav`（需要 `av`，已随 `[dataset]` 安装）
 - 不要只升级 torchcodec 而不同步 torch，否则导入直接报版本错误
 
-## 4.4 0.4.4 报 `Processor step 'relative_actions_processor' not found`
-
-**现象**：
-
-```
-ImportError: Failed to load processor step from registry.
-"Processor step 'relative_actions_processor' not found in registry."
-```
-
-**原因**：Hub 上的 `lerobot/pi05_base` 在 2026-06 更新了 processor 配置，加入了
-`relative_actions_processor` / `absolute_actions_processor`；lerobot 0.4.4 没有这两个步骤。
-
-**处理（二选一）**：
-
-1. **推荐**：使用 0.7.0 环境（本文档），原生支持，直接用原版 checkpoint
-2. 旧环境临时方案：复制一份本地 checkpoint，删掉 processor JSON 里两个 `enabled: false` 的步骤，
-   然后 `--policy.pretrained_path=/root/autodl-tmp/models/pi05_base_local`
-   （权重用软链，不复制 14.5GB）
-
-## 4.5 0.4.4 加载权重时提示 `Missing key(s): ...embed_tokens.weight`
-
-**结论：无害。** PaliGemma 的配置是 `tie_word_embeddings=True`，`lm_head.weight` 与
-`embed_tokens.weight` 共享同一张量；checkpoint 只存 `lm_head` 是正常的，加载后 embedding 会同步。
-0.7.0 已修复该加载逻辑，日志显示 `All keys loaded successfully!`。
-
-## 4.6 显存不足（OOM）
+## 4.4 显存不足（OOM）
 
 **现象**：`torch.OutOfMemoryError`，或进程被 kill。
 
@@ -113,22 +88,16 @@ ImportError: Failed to load processor step from registry.
 1. 确认 `--policy.train_expert_only=true`（冻结 VLM）
 2. 确认 `--policy.gradient_checkpointing=true`
 3. 确认 `--policy.dtype=bfloat16`
-4. `--batch_size` 从 8 降到 4
+4. 使用 `--batch_size=4`（本次 30k 训练配置）；仍然 OOM 时继续降低
 5. 关闭其他占用 GPU 的进程：`nvidia-smi`
 
-实测 batch 8 约占 13.7GB / 24GB。
+## 4.5 checkpoint 太大 / 磁盘不足
 
-## 4.7 checkpoint 太大 / 磁盘不足
-
-- 每个 checkpoint **11GB**（9.35GB 模型 + 2.2GB optimizer）
-- 没有自动清理策略，`--save_freq=3000` 在 15k 步下是 5 份（约 55GB）
-- smoke 产物可删：
-  ```bash
-  rm -rf /root/autodl-tmp/outputs/pi05_smoke2 /root/autodl-tmp/outputs/pi05_v07_smoke
-  ```
+- 每个 checkpoint 约 **11GB**（9.35GB 模型 + 2.2GB optimizer）
+- 没有自动清理策略，30k 步 `--save_freq=5000` 会保存 6 份（约 66GB）
 - 查看：`df -h /root/autodl-tmp`
 
-## 4.8 版本/特性矩阵
+## 4.6 版本/特性矩阵
 
 | 特性 | 0.5.1 | 0.6.x | **0.7.0** |
 |---|---|---|---|
@@ -141,7 +110,7 @@ ImportError: Failed to load processor step from registry.
 注意：这里的 0.x 是 **lerobot 库版本**，不是 π 模型版本。lerobot 中的策略是 `pi0` / `pi05` / `pi0_fast`，
 MEM 是加在 π0.5 policy 上的可选能力。
 
-## 4.9 其他常见问题
+## 4.7 其他常见问题
 
 | 现象 | 原因/处理 |
 |---|---|
@@ -150,10 +119,10 @@ MEM 是加在 π0.5 policy 上的可选能力。
 | 训练 loss 不打印 | 设置 `--log_freq=50`；默认 200 |
 | 推理时找不到图像输入 | 机器人相机名必须是 `front` / `wrist`，与训练 key 一致 |
 | 控制频率不对 | `--fps=30`，与数据集一致 |
-| 0.4.4 训练/0.7 部署 | 不支持；checkpoint 格式不同，需同版本环境 |
+| 不同 lerobot 版本混用 | 不支持；checkpoint 格式不同，需同版本环境 |
 | HF 下载报 xet 错误 | `export HF_HUB_DISABLE_XET=1` |
 
-## 4.10 0.7 里没有 wandb，监控用 Trackio
+## 4.8 0.7 里没有 wandb，监控用 Trackio
 
 **现象**：按旧文档加 `--wandb.enable=true` 不生效，或报未知参数。
 
@@ -170,9 +139,8 @@ MEM 是加在 π0.5 policy 上的可选能力。
 本地模式不需要账号；数据写在 `TRACKIO_DIR`（本环境为 `/root/autodl-tmp/trackio`），
 用 `trackio show --project pi05_tissue` 查看。
 只有 `--trackio.space_id=user/space` 远程同步才需要 HF 写权限 token。
-如果坚持用 wandb，只能回 0.4.4 环境；且 wandb.ai 在本机通常不可达，需 `WANDB_MODE=offline`。
 
-## 4.11 Trackio 面板打不开 / 看不到 URL
+## 4.9 Trackio 面板打不开 / 看不到 URL
 
 **现象**：`trackio show --project ...` 启动后终端迟迟不打印 URL，或本地浏览器访问不到面板。
 
@@ -192,11 +160,8 @@ MEM 是加在 π0.5 policy 上的可选能力。
 - 需要直接暴露时用 `trackio show --project ... --host 0.0.0.0`，但注意安全
 - 确认训练和查看面板使用同一个 `TRACKIO_DIR`（本环境为 `/root/autodl-tmp/trackio`）
 
-## 4.12 安全提醒
+## 4.10 安全提醒
 
-HF token 曾以明文形式出现在聊天/命令中。训练跑通后建议：
-
-1. 到 https://huggingface.co/settings/tokens revoke 旧 token
-2. 重新生成一个 read token
+1. 不要把 HF / GitHub token 写入脚本、文档或 git 仓库
+2. 如果 token 曾以明文形式出现在聊天/命令中，建议到对应平台撤销并重新生成
 3. 重新 `login()` 更新本地缓存
-4. 不要把 token 写入脚本、文档或 git 仓库

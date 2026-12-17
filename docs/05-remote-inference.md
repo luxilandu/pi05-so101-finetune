@@ -37,7 +37,7 @@ pip install "eclipse-zenoh>=1.9.0,<1.11.0" "msgpack>=1.1.0,<2.0.0"
 关键配置（`server.yaml`）：
 
 - `deployment: put_tissue`
-- `model.repo_or_path: /root/autodl-tmp/pi05/outputs/pi05_v07_tissue_tracked/checkpoints/030000/pretrained_model`（当前 30k 模型）
+- `model.repo_or_path`: 指向要部署的 checkpoint 的 `pretrained_model/` 目录（仓库模板为占位路径；25k RTC 演示使用 `checkpoints/025000/pretrained_model`）
 - `execution.supported_modes: [chunk]`，`action_fps: 30.0`
 - `zenoh.listen_endpoints: [tcp/127.0.0.1:7447]`
 - `semantics: so101-degrees-gripper-percent-v1`
@@ -70,7 +70,7 @@ tmux new-session -d -s pi05_server \
   "bash /root/autodl-tmp/pi05/remote_inference/start_server.sh 2>&1 | tee -a /root/autodl-tmp/pi05/remote_inference/server.log"
 ```
 
-当前状态：已在 tmux 会话 `pi05_server` 中运行，日志
+运行状态：测试结束后 server 已停止；需要时按上面的 tmux 命令重启，日志写到
 `/root/autodl-tmp/pi05/remote_inference/server.log`。
 
 就绪日志（本机实测）：
@@ -102,12 +102,13 @@ conda activate lerobot_v07_client
 # 无 GPU / 想避免拉 CUDA 版 torch：
 pip install torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cpu
 
-pip install "lerobot[remote,feetech]==0.7.0"
+pip install "lerobot[dataset,remote,feetech]==0.7.0"
 ```
 
+- `dataset`：`lerobot-rollout` 通用模块依赖 `datasets`
 - `remote`：eclipse-zenoh + msgpack
 - `feetech`：SO-101 舵机串口依赖（pyserial + rustypot）
-- 客户端不需要 `[dataset]` / `[pi]`，也不加载权重
+- 客户端不需要 `[pi]`，也不加载模型权重
 
 ### SSH 隧道
 
@@ -116,6 +117,8 @@ pip install "lerobot[remote,feetech]==0.7.0"
 ```bash
 ssh -N -L 7447:127.0.0.1:7447 root@<autodl-主机> -p <SSH端口>
 ```
+
+本地端口可换成任意空闲端口（本次实机使用 17447）；客户端 `--inference.endpoint` 的端口要与本地端口一致。
 
 验证：
 
@@ -151,13 +154,13 @@ lerobot-rollout \
 
 ## 5.4 模式
 
-### Chunk（当前服务端）
+### Chunk（默认模式）
 
 - 客户端 `--inference.mode=chunk`
 - `--inference.chunk_merge=aligned`（默认）会丢弃已执行过的步；若服务端不支持对齐契约，改用 `--inference.chunk_merge=append`
-- 已执行 horizon 由 `execution.n_action_steps` 决定：checkpoint 默认 50 → 1.667 秒；
+- 已执行 horizon 由 `execution.n_action_steps` 决定：`server.yaml` 模板默认 50 → 1.667 秒；
   20 步（0.667s）会 starvation（turnaround max 0.625s，refill 0.658s）；**40 步（1.333s）
-  在 2026-12-03 实测稳定**（两次会话、0 错误/0 starvation），当前使用 40。
+  在 2026-12-03 实测稳定**（两次会话、0 错误/0 starvation）。
   若 40 出现 starvation，回 50 并配合客户端 `--inference.refill_seconds=0.8`
 - `--inference.refill_seconds=0.5` 默认，网络延迟高时可调大
 
@@ -207,7 +210,7 @@ execution:
 
 ### MEM
 
-- 远程推理要求 MEM **关闭**；当前 `030000` checkpoint 符合（训练时未启用 MEM）
+- 远程推理要求 MEM **关闭**；本项目 checkpoints 均未启用 MEM
 - 如果以后训练 MEM checkpoint，不能走远程推理（官方支持表明确排除 memory 配置）
 
 ## 5.5 安全与限制

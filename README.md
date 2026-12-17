@@ -187,8 +187,7 @@ hf download lerobot/pi05_base
 | File | Contents |
 |---|---|
 | [docs/01-environment.md](docs/01-environment.md) | Environment, version pins, mirrors, tokenizer |
-| [docs/02-training.md](docs/02-training.md) | Dataset, smoke test, 30k training, MEM/RTC, checkpoints |
-| [docs/03-inference.md](docs/03-inference.md) | Local/real-robot rollout, RTC/MEM inference |
-| [docs/04-troubleshooting.md](docs/04-troubleshooting.md) | System disk, gated tokenizer, torchcodec, OOM |
+| [docs/02-training.md](docs/02-training.md) | Dataset, 30k training, Trackio, checkpoints, loss |
+| [docs/04-troubleshooting.md](docs/04-troubleshooting.md) | System disk, gated tokenizer, torchcodec, OOM, Trackio |
 | [docs/05-remote-inference.md](docs/05-remote-inference.md) | Remote policy server + robot client, SSH tunnel |
-| [docs/06-command-log.md](docs/06-command-log.md) | Command log from the reference run |
+| [docs/07-qa.md](docs/07-qa.md) | Conversation Q&A summary (Chinese) |
